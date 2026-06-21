@@ -1,8 +1,12 @@
 timelapse_imgs/*
 timelapse_images/*
+test_imgs/
 videos/*
+frames.txt
 .DS_Store
 .env/
+__pycache__/
+*.pyc
 
 .roo
 .ruru

@@ -5,6 +5,7 @@ import time
 import cv2
 from datetime import datetime
 import re
+import sys
 
 @dataclass
 class Resolution:
@@ -16,11 +17,10 @@ def add_timestamp(frame):
     now = datetime.now()
     time_str = now.strftime("%H:%M")
 
-    # Set font properties (medium-small, white)
+    # Font properties
     font = cv2.FONT_HERSHEY_SIMPLEX
     font_scale = 2.0
     font_thickness = 2
-    color = (255, 255, 255)  # White
 
     # Get text size
     text_size = cv2.getTextSize(time_str, font, font_scale, font_thickness)[0]
@@ -29,8 +29,12 @@ def add_timestamp(frame):
     text_x = 20
     text_y = text_size[1] + 20
 
-    # Put text on frame
-    cv2.putText(frame, time_str, (text_x, text_y), font, font_scale, color, font_thickness)
+    # Draw a black outline first, then white text on top, so the timestamp stays
+    # readable on both light and dark backgrounds. cv2.LINE_AA smooths the edges.
+    cv2.putText(frame, time_str, (text_x, text_y), font, font_scale,
+                (0, 0, 0), font_thickness + 3, cv2.LINE_AA)
+    cv2.putText(frame, time_str, (text_x, text_y), font, font_scale,
+                (255, 255, 255), font_thickness, cv2.LINE_AA)
 
     return frame
 
@@ -50,6 +54,38 @@ def find_last_frame_number(output_dir: Path) -> int:
     
     return max_frame
 
+def open_camera(index=0, wait_seconds=None):
+    """Open a camera, waiting out the macOS first-run permission prompt.
+
+    On first use macOS shows the permission dialog asynchronously and the capture
+    call returns "not authorized" immediately, so a single attempt fails before
+    you can click Allow. We retry until the camera initializes (or wait_seconds
+    elapses), recreating the capture each loop so a mid-wait approval is picked up.
+
+    Only macOS needs the long wait; other platforms fail fast when no camera is
+    present (wait_seconds=5 just rides out a transient "device busy").
+    """
+    if wait_seconds is None:
+        wait_seconds = 60 if sys.platform == "darwin" else 5
+
+    deadline = time.time() + wait_seconds
+    prompted = False
+    while True:
+        cam = cv2.VideoCapture(index)
+        if cam.isOpened():
+            ret, frame = cam.read()
+            if ret and frame is not None:
+                print(f"Found working camera at index {index}")
+                return cam
+        cam.release()
+        if time.time() >= deadline:
+            return None
+        if not prompted:
+            print("Waiting for camera... if a macOS permission dialog appeared, click Allow.")
+            prompted = True
+        time.sleep(1.5)
+
+
 def capture_timelapse(
     duration: float,
     interval: int,
@@ -58,24 +94,13 @@ def capture_timelapse(
     resolution: Resolution = None,
     resume: bool = False,
 ):
-    # Try different camera indices
-    camera = None
-    for i in range(10):
-        test_camera = cv2.VideoCapture(0)
-        if test_camera.isOpened():
-            # Test if we can actually read from it
-            ret, frame = test_camera.read()
-            if ret and frame is not None:
-                camera = test_camera
-                print(f"Found working camera at index {i}")
-                break
-            else:
-                test_camera.release()
-        else:
-            test_camera.release()
-    
+    camera = open_camera()
     if camera is None:
-        raise RuntimeError("No working camera found. Please connect a camera device or use a test mode.")
+        raise RuntimeError(
+            "No working camera. If the macOS permission dialog appeared, approve it and "
+            "re-run; otherwise connect a camera or check "
+            "System Settings > Privacy & Security > Camera."
+        )
 
     # Set resolution if specified
     if resolution:
@@ -152,9 +177,9 @@ def main():
     )
     parser.add_argument(
         "--add-timestamp",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         default=True,
-        help="Add military time timestamp to frames (default: True)",
+        help="Draw an HH:MM timestamp on each frame (default: on; use --no-add-timestamp to disable)",
     )
     parser.add_argument("--width", type=int, help="Custom width for capture")
     parser.add_argument("--height", type=int, help="Custom height for capture")

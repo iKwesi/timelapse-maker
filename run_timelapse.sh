@@ -91,11 +91,11 @@ RESUME_FLAG=""
 if [ "$RESUME" = true ]; then
   RESUME_FLAG="--resume"
 fi
-if [ "$ADD_TIMESTAMP" = true ]; then
-  cd "$PROJECT_DIR" && uv run capture_timelapse.py --hours "$HOURS" --interval "$INTERVAL" --output-dir "$OUTPUT_DIR" --add-timestamp ${WIDTH:+--width "$WIDTH"} ${HEIGHT:+--height "$HEIGHT"} $RESUME_FLAG
-else
-  cd "$PROJECT_DIR" && uv run capture_timelapse.py --hours "$HOURS" --interval "$INTERVAL" --output-dir "$OUTPUT_DIR" ${WIDTH:+--width "$WIDTH"} ${HEIGHT:+--height "$HEIGHT"} $RESUME_FLAG
+TIMESTAMP_FLAG="--add-timestamp"
+if [ "$ADD_TIMESTAMP" != true ]; then
+  TIMESTAMP_FLAG="--no-add-timestamp"
 fi
+cd "$PROJECT_DIR" && uv run capture_timelapse.py --hours "$HOURS" --interval "$INTERVAL" --output-dir "$OUTPUT_DIR" $TIMESTAMP_FLAG ${WIDTH:+--width "$WIDTH"} ${HEIGHT:+--height "$HEIGHT"} $RESUME_FLAG
 echo "Timelapse capture finished."
 
 # After capture is complete, create the video.
